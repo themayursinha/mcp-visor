@@ -20,8 +20,7 @@ type ReloadCommitter func(newPolicy *Policy, publish func())
 
 type Watcher struct {
 	mu        sync.RWMutex
-	policy    *Policy
-	registry  *Registry
+	active    *compiledPolicy
 	hooks     []ReloadHook
 	committer ReloadCommitter
 
@@ -41,7 +40,7 @@ type Watcher struct {
 }
 
 func NewWatcher(path string) (*Watcher, error) {
-	pol, err := LoadFile(path)
+	active, err := loadCompiledFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("load initial policy: %w", err)
 	}
@@ -57,9 +56,8 @@ func NewWatcher(path string) (*Watcher, error) {
 	}
 
 	w := &Watcher{
-		policy:   pol,
-		registry: NewRegistry(pol),
-		path:     path,
+		active: active,
+		path:   path,
 		logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 			Level: slog.LevelInfo,
 		})),
@@ -69,7 +67,7 @@ func NewWatcher(path string) (*Watcher, error) {
 
 	w.logger.Info("policy watcher started",
 		"path", path,
-		"default_action", pol.DefaultAction,
+		"default_action", active.policy.DefaultAction,
 	)
 
 	go w.loop()
@@ -127,7 +125,7 @@ func (w *Watcher) loop() {
 }
 
 func (w *Watcher) reload() {
-	pol, err := LoadFile(w.path)
+	next, err := loadCompiledFile(w.path)
 	if err != nil {
 		w.logger.Error("policy hot-reload failed, keeping current policy",
 			"path", w.path,
@@ -136,7 +134,7 @@ func (w *Watcher) reload() {
 		return
 	}
 
-	reg := NewRegistry(pol)
+	pol := next.policy
 
 	w.mu.RLock()
 	stall := w.reloadStall
@@ -154,8 +152,7 @@ func (w *Watcher) reload() {
 	publish := func() {
 		publishOnce.Do(func() {
 			w.mu.Lock()
-			w.policy = pol
-			w.registry = reg
+			w.active = next
 			w.mu.Unlock()
 		})
 	}
@@ -170,17 +167,16 @@ func (w *Watcher) reload() {
 	committer := w.committer
 	hooks := append([]ReloadHook(nil), w.hooks...)
 	if committer == nil {
-		w.policy = pol
-		w.registry = reg
+		w.active = next
 		w.mu.Unlock()
 	} else {
 		w.mu.Unlock()
-		committer(pol, publish)
+		committer(pol.clone(), publish)
 	}
 
 	for _, hook := range hooks {
 		if hook != nil {
-			hook(pol)
+			hook(pol.clone())
 		}
 	}
 
@@ -216,7 +212,7 @@ func (w *Watcher) OnReload(hook ReloadHook) {
 func (w *Watcher) SetReloadCommitter(committer ReloadCommitter, reconcile func(*Policy)) {
 	w.mu.Lock()
 	w.committer = committer
-	current := w.policy
+	current := w.active.policy.clone()
 	stall := w.registrationStall
 	if reconcile != nil {
 		reconcile(current)
@@ -250,20 +246,24 @@ func (w *Watcher) Reload() {
 	w.reload()
 }
 
-func (w *Watcher) Current() (*Policy, *Registry) {
+func (w *Watcher) current() *compiledPolicy {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	return w.policy, w.registry
+	return w.active
+}
+
+// Current returns detached views of the same generation.
+func (w *Watcher) Current() (*Policy, *Registry) {
+	p := w.Policy()
+	return p, NewRegistry(p)
 }
 
 func (w *Watcher) Policy() *Policy {
-	pol, _ := w.Current()
-	return pol
+	return w.current().policy.clone()
 }
 
 func (w *Watcher) Registry() *Registry {
-	_, reg := w.Current()
-	return reg
+	return NewRegistry(w.Policy())
 }
 
 func (w *Watcher) Close() {

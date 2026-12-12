@@ -259,7 +259,7 @@ Built-in TCP/UDP SIEM targets are plaintext and unauthenticated. The exporter re
 
 ### 12. Policy Validation Is Not Fully Fail-Closed
 
-`serve` rejects invalid YAML and schema errors but does not automatically run the linter or compile all deny, chain, and redaction regexes. Invalid deny/chain regexes can behave as no match; invalid redaction regexes are silently skipped. Unknown rule types are ignored.
+The loader rejects unsupported rule types, malformed command, query, chain and redaction expressions, and unresolved identity and taint references before activation. Lint provides additional checks.
 
 ### 13. Declared Destination Controls Are Inert
 
@@ -303,7 +303,7 @@ Optional `stdio_invocation_sha256_v1` attestation pins a versioned, deterministi
 
 ### 17. Strict Lint Is Not a Complete Gate
 
-`deny_command_pattern_composite` is recognized by the linter but has no enforcement case and produces no strict-lint finding. Combining `--strict` with `--no-warnings` removes warnings before exit evaluation. Do not treat current lint output as sufficient proof of policy enforcement coverage.
+The loader rejects the unsupported `deny_command_pattern_composite` rule. Combining `--strict` with `--no-warnings` suppresses lint warnings. Loader errors still prevent activation.
 
 ## Hardening Recommendations
 

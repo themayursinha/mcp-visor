@@ -17,14 +17,30 @@ var serverAttestationDigestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 var instructionAuthorityKeyIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 func LoadFile(path string) (*Policy, error) {
+	c, err := loadCompiledFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return c.policy, nil
+}
+
+func loadCompiledFile(path string) (*compiledPolicy, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read policy file: %w", err)
 	}
-	return Load(data)
+	return decodePolicy(data)
 }
 
 func Load(data []byte) (*Policy, error) {
+	c, err := decodePolicy(data)
+	if err != nil {
+		return nil, err
+	}
+	return c.policy, nil
+}
+
+func decodePolicy(data []byte) (*compiledPolicy, error) {
 	policy := DefaultPolicy()
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
@@ -42,10 +58,11 @@ func Load(data []byte) (*Policy, error) {
 		}
 		return nil, fmt.Errorf("parse policy: %w", err)
 	}
-	if err := policy.Validate(); err != nil {
+	c, err := compile(policy)
+	if err != nil {
 		return nil, fmt.Errorf("validate policy: %w", err)
 	}
-	return policy, nil
+	return c, nil
 }
 
 func DefaultPolicy() *Policy {
@@ -95,7 +112,7 @@ func DefaultOutputRedactionPatterns() []RedactionPattern {
 	}
 }
 
-func (p *Policy) Validate() error {
+func (p *Policy) validateSchema() error {
 	if p.Version == "" {
 		return fmt.Errorf("policy version is required")
 	}

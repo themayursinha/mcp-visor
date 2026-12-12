@@ -121,7 +121,7 @@ func (p *Proxy) processToolsCall(
 		return raw, "denied"
 	}
 
-	if decision := p.evaluateRuntimeLimits(argumentBytes); decision.Action == policy.ActionDeny {
+	if decision := p.evaluateRuntimeLimits(argumentBytes, snapshot.policy.Settings); decision.Action == policy.ActionDeny {
 		respond(req.ID, decision.Reason)
 		p.metrics.IncrementDenied()
 		rtDeniedEvent := audit.Event{
@@ -260,7 +260,7 @@ func (p *Proxy) processToolsCall(
 	}
 
 	if decision.Action != policy.ActionDeny {
-		if egressDecision, matched := p.evaluateEgressControls(serverName, callReq); matched {
+		if egressDecision, matched := p.evaluateEgressControls(serverName, callReq, snapshot.policy); matched {
 			egressTriggered = true
 			egressContext = egressDecision
 			decision = egressDecision.decision
@@ -268,7 +268,7 @@ func (p *Proxy) processToolsCall(
 	}
 
 	if decision.Action != policy.ActionDeny {
-		chainDecision, previousCalls := p.checkChain(serverName, callReq, redactedArgs, risk)
+		chainDecision, previousCalls := p.checkChain(serverName, callReq, redactedArgs, risk, snapshot.policy.Settings.ChainWindowSize)
 		if chainDecision.Action == policy.ActionDeny {
 			p.metrics.IncrementDenied()
 			p.metrics.IncrementChains()

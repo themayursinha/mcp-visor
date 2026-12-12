@@ -3,6 +3,7 @@ package policy
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync/atomic"
 	"testing"
 )
@@ -33,7 +34,7 @@ servers:
 	w.OnReload(func(pol *Policy) {
 		// Observers run after publication and receive the same policy snapshot.
 		cur, _ := w.Current()
-		if cur == pol && cur.DefaultAction == ActionAllow {
+		if reflect.DeepEqual(cur, pol) && cur.DefaultAction == ActionAllow {
 			sawPublishedPolicyDuringHook.Store(true)
 		}
 		if pol.DefaultAction != ActionAllow {

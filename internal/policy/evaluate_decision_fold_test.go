@@ -100,7 +100,7 @@ time_restrictions:
   - name: "never_matches"
     servers: ["neo"]
     tools: ["check_syntax"]
-    denied_days: ["not-a-real-day"]
+    denied_days: ["` + time.Now().AddDate(0, 0, 2).Weekday().String() + `"]
 `
 	p, err := policy.Load([]byte(yaml))
 	if err != nil {

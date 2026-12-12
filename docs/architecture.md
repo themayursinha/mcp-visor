@@ -346,7 +346,7 @@ The policy engine uses exact match, prefix/suffix, regex, and rule-chain logic. 
 ### Fail-Closed Default
 
 - Unknown tools/servers are denied by default
-- YAML/schema startup errors and approval timeouts deny, but unsupported rules and some invalid regexes can be ignored or no-match
+- Policy compilation rejects unknown rules, unresolved identity references and invalid regular expressions before startup or reload.
 - Approval timeouts deny by default
 - No "default-allow" posture is possible without explicit configuration
 

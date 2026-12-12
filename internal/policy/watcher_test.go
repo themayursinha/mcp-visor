@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/themayursinha/mcp-visor/internal/mcp"
@@ -137,7 +138,7 @@ servers:
 		t.Fatal(err)
 	}
 	w.Reload()
-	if got, reg := w.Current(); got != current || reg != registry {
+	if got, reg := w.Current(); !reflect.DeepEqual(got, current) || !reflect.DeepEqual(reg, registry) {
 		t.Fatal("unknown field replaced the active policy or registry")
 	}
 

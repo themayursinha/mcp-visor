@@ -9,35 +9,34 @@ import (
 	"time"
 )
 
+var knownRuleTypes = map[string]bool{
+	"deny_path": true, "allow_path": true,
+	"deny_command_pattern": true, "allow_command_pattern": true,
+	"deny_command_keyword": true,
+	"deny_query_pattern":   true, "allow_query_pattern": true,
+	"deny_recipient_domain": true, "allow_recipient_domain": true,
+	"allow_recipient":         true,
+	"allow_resource_owner":    true,
+	"require_path_literal":    true,
+	"allow_path_slot":         true,
+	"allow_destination":       true,
+	"allow_working_directory": true,
+	"deny_secret":             true,
+	"allow_application":       true,
+	"allow_skill":             true,
+	"deny_permission_bypass":  true,
+	"allow_activation":        true,
+	"lineage_require":         true,
+	"allowed_repos":           true,
+	"max_file_size":           true,
+	"max_result_rows":         true, "max_export_rows": true,
+	"require_approval_always": true,
+}
+
 func Lint(p *Policy) LintResult {
 	var res LintResult
 	res.Policy = p.Description
 	res.FilePath = p.Version
-
-	knownRuleTypes := map[string]bool{
-		"deny_path": true, "allow_path": true,
-		"deny_command_pattern_composite": true,
-		"deny_command_pattern":           true, "allow_command_pattern": true,
-		"deny_command_keyword": true,
-		"deny_query_pattern":   true, "allow_query_pattern": true,
-		"deny_recipient_domain": true, "allow_recipient_domain": true,
-		"allow_recipient":         true,
-		"allow_resource_owner":    true,
-		"require_path_literal":    true,
-		"allow_path_slot":         true,
-		"allow_destination":       true,
-		"allow_working_directory": true,
-		"deny_secret":             true,
-		"allow_application":       true,
-		"allow_skill":             true,
-		"deny_permission_bypass":  true,
-		"allow_activation":        true,
-		"lineage_require":         true,
-		"allowed_repos":           true,
-		"max_file_size":           true,
-		"max_result_rows":         true, "max_export_rows": true,
-		"require_approval_always": true,
-	}
 
 	for i, srv := range p.Servers {
 		path := fmt.Sprintf("servers[%d]", i)

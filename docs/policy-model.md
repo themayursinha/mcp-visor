@@ -101,7 +101,7 @@ Each tool in a server's `tools` list:
 
 ## Argument Rule Types
 
-The engine enforces 25 rule types. The linter currently recognizes one additional name, `deny_command_pattern_composite`, that has no enforcement case; do not use it until that mismatch is fixed.
+The loader rejects unsupported rule types, including `deny_command_pattern_composite`.
 
 ### `deny_path` / `allow_path`
 
@@ -948,7 +948,7 @@ The repository includes example policies demonstrating different postures:
 
 - **Invalid YAML**: Policy file fails to parse → rejected with line/column error
 - **Schema validation failure**: Missing required fields, wrong types → rejected with field-level error
-- **Invalid regex**: the loader does not compile all rule, chain, or redaction regexes. `mcp-visor lint --strict` catches several cases, but `serve` does not run lint automatically. Invalid deny/chain regexes can behave as no match, and invalid redaction regexes are skipped.
-- **Unknown rule type**: loader succeeds and the engine ignores the rule.
+- **Invalid patterns** — the loader checks command and query expressions, chain expressions, redaction expressions, and path and taint source globs before activation.
+- **Unknown references** — identity server and tool names, time restriction servers, named chain servers and egress taints must resolve. A chain may select all servers with `*`.
 
-Invalid YAML and schema-validation errors prevent startup. Lint remains supplemental: plain lint can succeed with warnings; `--strict --no-warnings` can suppress warning failures; and `deny_command_pattern_composite` is recognized without enforcement, so even strict lint is not a complete fail-closed gate.
+Visor builds the registry and compiles command, query and chain expressions before publication. Startup fails on a compilation error. A rejected reload preserves the active generation and skips observers. Inspection APIs and callbacks receive detached copies. Lint still provides supplemental warnings.
