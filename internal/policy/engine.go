@@ -455,7 +455,7 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 			return Decision{Action: ActionDeny, Reason: reason}
 		}
 		for _, slot := range slots {
-			if !matchesAnyPattern(rule.Patterns, slot) {
+			if !workingDirectoryAllowed(rule.Patterns, slot) {
 				return Decision{Action: ActionDeny, Reason: reasonUntrustedExecutionEnvironment}
 			}
 		}
@@ -1550,6 +1550,16 @@ func getRowsArg(args map[string]any) int {
 		}
 	}
 	return 0
+}
+
+func workingDirectoryAllowed(patterns []string, value string) bool {
+	// Check both separator styles even when the backend runs on a different OS.
+	for part := range strings.SplitSeq(strings.ReplaceAll(value, `\`, "/"), "/") {
+		if part == "." || part == ".." {
+			return false
+		}
+	}
+	return matchesAnyPattern(patterns, value)
 }
 
 func matchesAnyPattern(patterns []string, value string) bool {

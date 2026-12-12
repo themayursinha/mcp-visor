@@ -202,3 +202,22 @@ func TestWorkingDirectoryDoesNotInspectCommand(t *testing.T) {
 		t.Fatalf("command strings are out of model, got %s: %s", got.Action, got.Reason)
 	}
 }
+
+func TestWorkingDirectoryRejectsDotSegments(t *testing.T) {
+	eng := loadWorkingDirectoryEngine(t)
+	for _, suffix := range []string{"../outside", "./nested", "nested/..", "nested/.", "nested/../../outside", `nested\..\outside`} {
+		got := evalWorkspaceTool(eng, "run_python", map[string]any{
+			"cwd": "/workspace/safe", "WorkDir": "/workspace/safe/" + suffix,
+		})
+		if got.Action != policy.ActionDeny {
+			t.Errorf("accepted dot segment in %q", suffix)
+			continue
+		}
+		assertWorkingDirectoryEvidence(t, got.Reason)
+	}
+	for _, suffix := range []string{".cache", "v1.2", "a..b"} {
+		if got := evalWorkspaceTool(eng, "run_python", map[string]any{"cwd": "/workspace/safe/" + suffix}); got.Action != policy.ActionAllow {
+			t.Errorf("denied ordinary directory %q: %s", suffix, got.Reason)
+		}
+	}
+}

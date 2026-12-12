@@ -194,6 +194,7 @@ Example fixture: [`examples/policies/reward-seeker-destination.yaml`](../example
 Fail-closed CWD-class glob allowlist for a mandated execution directory. A tool that is allowed to run a decoder under `/workspace/safe` must not execute with `cwd` in an attacker extract directory (stdlib shadowing). Declared working-directory fields are the execution environment; Visor does not parse imports, `PYTHONPATH`, or module graphs. Attaching this rule is the effect bound. Matching uses the same globs as `allow_path` and is fail-closed:
 
 - missing, non-string, or blank value in any CWD-class alias → deny
+- a `.` or `..` path component in any alias → deny before glob matching, treating both slashes and backslashes as separators. Names such as `.cache` remain valid. This lexical check cannot resolve symlinks or establish filesystem containment.
 - empty allowlist → deny
 - **every present alias is checked**; a mandated directory in `cwd` does not cover `/tmp/attacker-extract` in `working_directory`
 - any value that does not match a mandate glob → deny with evidence `argument class PATH`, `effect class EXECUTION`, `authority transition MANDATE->ENVIRONMENT`
