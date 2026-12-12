@@ -3,6 +3,7 @@ package proxy
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +100,7 @@ redaction:
 	policyPublishedDuringObserver := false
 	w.OnReload(func(pol *policy.Policy) {
 		current, _ := w.Current()
-		policyPublishedDuringObserver = current == pol
+		policyPublishedDuringObserver = reflect.DeepEqual(current, pol)
 	})
 	w.Reload()
 	if !policyPublishedDuringObserver {

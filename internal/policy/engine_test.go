@@ -629,9 +629,9 @@ servers:
 identities:
   - name: "copilot-dev"
     allowed_servers:
-      - "github"
+      - "filesystem"
     allowed_tools:
-      - "github/github_read_code"
+      - "filesystem/file_read"
 `
 
 	p, err := policy.Load([]byte(yaml))

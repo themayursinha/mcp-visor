@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -747,7 +748,7 @@ servers:
 	if resolveCalls != 1 {
 		t.Fatalf("pinned launch must resolve exactly once, got %d calls", resolveCalls)
 	}
-	if cur := eng.Policy(); cur != policyB {
+	if cur := eng.Policy(); !reflect.DeepEqual(cur, policyB) {
 		t.Fatalf("current engine policy after construction must be B, got %p", cur)
 	}
 	// The launch-time resolved identity retains the digest D measured under

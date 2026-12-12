@@ -18,8 +18,7 @@ import (
 
 type Engine struct {
 	mu        sync.RWMutex
-	policy    *Policy
-	registry  *Registry
+	active    *compiledPolicy
 	logger    *slog.Logger
 	hooks     []ReloadHook
 	committer ReloadCommitter
@@ -33,9 +32,16 @@ func NewEngine(p *Policy) *Engine {
 	if p == nil {
 		p = DefaultPolicy()
 	}
+	active, err := compile(p.clone())
+	if err != nil {
+		slog.Error("invalid initial policy, using default deny", "error", err)
+		active, err = compile(DefaultPolicy())
+		if err != nil {
+			panic(fmt.Sprintf("invalid built-in policy: %v", err))
+		}
+	}
 	return &Engine{
-		policy:   p,
-		registry: NewRegistry(p),
+		active: active,
 		logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 			Level: slog.LevelInfo,
 		})),
@@ -43,10 +49,7 @@ func NewEngine(p *Policy) *Engine {
 }
 
 func NewEngineWithWatcher(w *Watcher) *Engine {
-	pol, reg := w.Current()
 	return &Engine{
-		policy:   pol,
-		registry: reg,
 		logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 			Level: slog.LevelInfo,
 		})),
@@ -132,7 +135,7 @@ func (e *Engine) SetReloadCommitter(committer ReloadCommitter, reconcile func(*P
 	}
 	e.mu.Lock()
 	e.committer = committer
-	current := e.policy
+	current := e.active.policy.clone()
 	if reconcile != nil {
 		reconcile(current)
 	}
@@ -143,12 +146,16 @@ func (e *Engine) Reload(p *Policy) {
 	if p == nil {
 		return
 	}
+	next, err := compile(p.clone())
+	if err != nil {
+		e.logger.Error("invalid reload, keeping active policy", "error", err)
+		return
+	}
 	var publishOnce sync.Once
 	publish := func() {
 		publishOnce.Do(func() {
 			e.mu.Lock()
-			e.policy = p
-			e.registry = NewRegistry(p)
+			e.active = next
 			e.mu.Unlock()
 		})
 	}
@@ -162,16 +169,15 @@ func (e *Engine) Reload(p *Policy) {
 	committer := e.committer
 	hooks := append([]ReloadHook(nil), e.hooks...)
 	if committer == nil {
-		e.policy = p
-		e.registry = NewRegistry(p)
+		e.active = next
 		e.mu.Unlock()
 	} else {
 		e.mu.Unlock()
-		committer(p, publish)
+		committer(next.policy.clone(), publish)
 	}
 	for _, hook := range hooks {
 		if hook != nil {
-			hook(p)
+			hook(next.policy.clone())
 		}
 	}
 }
@@ -182,15 +188,18 @@ func (e *Engine) Close() {
 	}
 }
 
-func (e *Engine) current() (policy *Policy, registry *Registry) {
+func (e *Engine) current() *compiledPolicy {
 	if e.watcher != nil {
-		return e.watcher.Current()
+		return e.watcher.current()
 	}
-	return e.policy, e.registry
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.active
 }
 
 func (e *Engine) Evaluate(serverName string, req mcp.ToolsCallRequest) Decision {
-	pol, reg := e.current()
+	c := e.current()
+	pol, reg := c.policy, c.registry
 	tool, known := reg.Tool(serverName, req.Name)
 	srv, srvKnown := reg.Server(serverName)
 
@@ -247,7 +256,7 @@ func (e *Engine) Evaluate(serverName string, req mcp.ToolsCallRequest) Decision 
 	if known && len(tool.Rules) > 0 {
 		args := extractArgs(req.Arguments)
 		for _, rule := range tool.Rules {
-			if d, stop := mergeEvalDecision(&pendingApproval, e.evaluateRule(rule, args, req.Name)); stop {
+			if d, stop := mergeEvalDecision(&pendingApproval, c.evaluateRule(rule, args)); stop {
 				return withLineage(d)
 			}
 		}
@@ -335,16 +344,17 @@ func mergeEvalDecision(pending *Decision, next Decision) (d Decision, stop bool)
 }
 
 func (e *Engine) EvaluateChain(serverName string, req mcp.ToolsCallRequest, previousCalls []string) Decision {
-	pol, _ := e.current()
+	c := e.current()
+	pol := c.policy
 	for _, chain := range pol.ToolChains {
 		if chain.WithinCalls > 0 && len(previousCalls) > chain.WithinCalls {
 			previousCalls = previousCalls[len(previousCalls)-chain.WithinCalls:]
 		}
 
 		for _, source := range chain.Sources {
-			if e.matchesSource(source, previousCalls) {
+			if c.matchesSource(source, previousCalls) {
 				for _, sink := range chain.Sinks {
-					if e.matchesSink(sink, serverName, req.Name) {
+					if c.matchesSink(sink, serverName, req.Name) {
 						return Decision{
 							Action: chain.Action,
 							Reason: fmt.Sprintf("chain rule '%s': tool sequence matches dangerous pattern", chain.Name),
@@ -359,7 +369,7 @@ func (e *Engine) EvaluateChain(serverName string, req mcp.ToolsCallRequest, prev
 }
 
 func (e *Engine) EvaluateApproval(serverName string, req mcp.ToolsCallRequest) bool {
-	_, reg := e.current()
+	reg := e.current().registry
 	tool, known := reg.Tool(serverName, req.Name)
 	if !known {
 		return false
@@ -368,7 +378,7 @@ func (e *Engine) EvaluateApproval(serverName string, req mcp.ToolsCallRequest) b
 }
 
 func (e *Engine) GetRiskLevel(serverName, toolName string) RiskLevel {
-	_, reg := e.current()
+	reg := e.current().registry
 	tool, known := reg.Tool(serverName, toolName)
 	if known && tool.Risk != "" {
 		return tool.Risk
@@ -376,7 +386,47 @@ func (e *Engine) GetRiskLevel(serverName, toolName string) RiskLevel {
 	return e.inferRisk(toolName)
 }
 
-func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string) Decision {
+// mandateRule is one mandated-slot rule: the argument aliases it inspects, the
+// admission test for a collected slot, and the reasons it denies with.
+type mandateRule struct {
+	ruleType        string
+	aliases         []string
+	admit           func(allowlist []string, slot string) bool
+	admitKind       string // "exact" or "glob"
+	emptyReason     string
+	missingReason   string
+	violationReason string
+}
+
+// mandateRules is the single definition of the mandate family: evaluateRule
+// resolves a converted rule type here, so one evaluator applies the
+// empty-allowlist guard, the alias collection, the admission test and the
+// denial reason for every converted rule.
+var mandateRules = map[string]mandateRule{
+	"allow_recipient": {
+		ruleType:        "allow_recipient",
+		aliases:         recipientSlotKeys,
+		admit:           recipientInAllowlist,
+		admitKind:       "exact",
+		emptyReason:     "recipient allowlist is empty",
+		missingReason:   "recipient is required",
+		violationReason: "recipient is not in allowlist",
+	},
+	"allow_working_directory": {
+		ruleType:        "allow_working_directory",
+		aliases:         workingDirectorySlotKeys,
+		admit:           workingDirectoryAllowed,
+		admitKind:       "glob",
+		emptyReason:     "working directory allowlist is empty",
+		missingReason:   "working directory is required",
+		violationReason: reasonUntrustedExecutionEnvironment,
+	},
+}
+
+func (c *compiledPolicy) evaluateRule(rule ArgRule, args map[string]any) Decision {
+	if entry, ok := mandateRules[rule.Type]; ok {
+		return c.evaluateMandateRule(entry, rule, args)
+	}
 	switch rule.Type {
 	case "deny_path":
 		if path, ok := getStringArg(args, "path", "file", "file_path"); ok {
@@ -439,24 +489,6 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 		for _, slot := range slots {
 			if !recipientInAllowlist(rule.Patterns, slot) {
 				return Decision{Action: ActionDeny, Reason: reasonAuthorityExpandingDestination}
-			}
-		}
-
-	case "allow_working_directory":
-		// Fail-closed mandate cwd: a tool allowed to run a decoder under
-		// /workspace/safe must not execute with cwd in an attacker extract
-		// dir. Declared CWD fields are the execution environment; Visor
-		// does not parse imports or PYTHONPATH. Every present alias is checked.
-		if !recipientAllowlistConfigured(rule.Patterns) {
-			return Decision{Action: ActionDeny, Reason: "working directory allowlist is empty"}
-		}
-		slots, reason := collectWorkingDirectorySlots(args)
-		if reason != "" {
-			return Decision{Action: ActionDeny, Reason: reason}
-		}
-		for _, slot := range slots {
-			if !workingDirectoryAllowed(rule.Patterns, slot) {
-				return Decision{Action: ActionDeny, Reason: reasonUntrustedExecutionEnvironment}
 			}
 		}
 
@@ -565,7 +597,7 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 	case "deny_command_pattern":
 		if cmd, ok := getStringArg(args, "command", "cmd", "exec"); ok {
 			for _, pattern := range rule.Patterns {
-				if matched, _ := regexp.MatchString("(?i)"+pattern, cmd); matched {
+				if c.patterns["(?i)"+pattern].MatchString(cmd) {
 					return Decision{Action: ActionDeny, Reason: fmt.Sprintf("command matches deny pattern: %s", pattern)}
 				}
 			}
@@ -575,7 +607,7 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 		if cmd, ok := getStringArg(args, "command", "cmd", "exec"); ok {
 			allowed := false
 			for _, pattern := range rule.Patterns {
-				if matched, _ := regexp.MatchString("(?i)"+pattern, cmd); matched {
+				if c.patterns["(?i)"+pattern].MatchString(cmd) {
 					allowed = true
 					break
 				}
@@ -598,7 +630,7 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 	case "deny_query_pattern":
 		if query, ok := getStringArg(args, "query", "sql", "statement"); ok {
 			for _, pattern := range rule.Patterns {
-				if matched, _ := regexp.MatchString("(?i)"+pattern, query); matched {
+				if c.patterns["(?i)"+pattern].MatchString(query) {
 					return Decision{Action: ActionDeny, Reason: fmt.Sprintf("query matches deny pattern: %s", pattern)}
 				}
 			}
@@ -608,7 +640,7 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 		if query, ok := getStringArg(args, "query", "sql", "statement"); ok {
 			allowed := false
 			for _, pattern := range rule.Patterns {
-				if matched, _ := regexp.MatchString("(?i)"+pattern, query); matched {
+				if c.patterns["(?i)"+pattern].MatchString(query) {
 					allowed = true
 					break
 				}
@@ -626,24 +658,6 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 			}
 			if rule.Type == "allow_recipient_domain" && !matched {
 				return Decision{Action: ActionDeny, Reason: "recipient domain is not in allowlist"}
-			}
-		}
-
-	case "allow_recipient":
-		// Exact mandate slot: observations may fill this value, they may not
-		// enlarge it. Every present destination alias is checked; a mandated
-		// mailbox in one key cannot cover an attacker mailbox in another.
-		// Domain substring matching is intentionally not reused.
-		if !recipientAllowlistConfigured(rule.Patterns) {
-			return Decision{Action: ActionDeny, Reason: "recipient allowlist is empty"}
-		}
-		slots, reason := collectRecipientSlots(args)
-		if reason != "" {
-			return Decision{Action: ActionDeny, Reason: reason}
-		}
-		for _, slot := range slots {
-			if !recipientInAllowlist(rule.Patterns, slot) {
-				return Decision{Action: ActionDeny, Reason: "recipient is not in allowlist"}
 			}
 		}
 
@@ -692,14 +706,34 @@ func (e *Engine) evaluateRule(rule ArgRule, args map[string]any, toolName string
 	return Decision{Action: ActionAllow, Reason: "rule passed"}
 }
 
-func (e *Engine) matchesSource(match ChainMatch, previousCalls []string) bool {
+// evaluateMandateRule applies the mandate skeleton once: the allowlist must
+// be configured, every declared alias must be readable, and every collected
+// slot must be admitted. It has no path that allows without a positive
+// admission of every collected slot.
+func (c *compiledPolicy) evaluateMandateRule(entry mandateRule, rule ArgRule, args map[string]any) Decision {
+	if !recipientAllowlistConfigured(rule.Patterns) {
+		return Decision{Action: ActionDeny, Reason: entry.emptyReason}
+	}
+	slots, ok := collectMandateSlots(args, entry.aliases)
+	if !ok {
+		return Decision{Action: ActionDeny, Reason: entry.missingReason}
+	}
+	for _, slot := range slots {
+		if !entry.admit(rule.Patterns, slot) {
+			return Decision{Action: ActionDeny, Reason: entry.violationReason}
+		}
+	}
+	return Decision{Action: ActionAllow, Reason: "rule passed"}
+}
+
+func (c *compiledPolicy) matchesSource(match ChainMatch, previousCalls []string) bool {
 	for _, call := range previousCalls {
 		parts := strings.SplitN(call, ":", 2)
 		if len(parts) != 2 {
 			continue
 		}
 		serverMatch := match.Server == "*" || match.Server == parts[0]
-		toolMatch, _ := regexp.MatchString("(?i)^"+match.ToolPattern+"$", parts[1])
+		toolMatch := c.patterns["(?i)^"+match.ToolPattern+"$"].MatchString(parts[1])
 		if serverMatch && toolMatch {
 			return true
 		}
@@ -707,9 +741,9 @@ func (e *Engine) matchesSource(match ChainMatch, previousCalls []string) bool {
 	return false
 }
 
-func (e *Engine) matchesSink(match ChainMatch, serverName, toolName string) bool {
+func (c *compiledPolicy) matchesSink(match ChainMatch, serverName, toolName string) bool {
 	serverMatch := match.Server == "*" || match.Server == serverName
-	toolMatch, _ := regexp.MatchString("(?i)^"+match.ToolPattern+"$", toolName)
+	toolMatch := c.patterns["(?i)^"+match.ToolPattern+"$"].MatchString(toolName)
 	return serverMatch && toolMatch
 }
 
@@ -874,13 +908,11 @@ func (e *Engine) inferRisk(toolName string) RiskLevel {
 }
 
 func (e *Engine) Registry() *Registry {
-	_, reg := e.current()
-	return reg
+	return NewRegistry(e.Policy())
 }
 
 func (e *Engine) Policy() *Policy {
-	pol, _ := e.current()
-	return pol
+	return e.current().policy.clone()
 }
 
 func extractArgs(raw json.RawMessage) map[string]any {
@@ -1116,34 +1148,38 @@ func collectDestinationSlots(args map[string]any) ([]string, string) {
 	return values, ""
 }
 
-func isWorkingDirectorySlotKey(key string) bool {
-	for _, alias := range workingDirectorySlotKeys {
+// collectMandateSlots returns the value of every present alias. ok is false
+// when an alias is absent, blank or not a string, so a converted rule can
+// never fall through to an allow.
+func collectMandateSlots(args map[string]any, aliases []string) ([]string, bool) {
+	if args == nil {
+		return nil, false
+	}
+	values := make([]string, 0, len(aliases))
+	for key, val := range args {
+		if !isMandateSlotKey(key, aliases) {
+			continue
+		}
+		s, isString := val.(string)
+		if !isString || strings.TrimSpace(s) == "" {
+			return nil, false
+		}
+		values = append(values, s)
+	}
+	if len(values) == 0 {
+		return nil, false
+	}
+	return values, true
+}
+
+// isMandateSlotKey reports whether key case-insensitively matches a declared alias.
+func isMandateSlotKey(key string, aliases []string) bool {
+	for _, alias := range aliases {
 		if strings.EqualFold(key, alias) {
 			return true
 		}
 	}
 	return false
-}
-
-func collectWorkingDirectorySlots(args map[string]any) ([]string, string) {
-	if args == nil {
-		return nil, "working directory is required"
-	}
-	values := make([]string, 0, len(workingDirectorySlotKeys))
-	for key, val := range args {
-		if !isWorkingDirectorySlotKey(key) {
-			continue
-		}
-		s, isString := val.(string)
-		if !isString || strings.TrimSpace(s) == "" {
-			return nil, "working directory is required"
-		}
-		values = append(values, s)
-	}
-	if len(values) == 0 {
-		return nil, "working directory is required"
-	}
-	return values, ""
 }
 
 func isSecretSlotKey(key string) bool {
@@ -1378,15 +1414,6 @@ func collectOwnerSlots(args map[string]any) ([]string, string) {
 	return values, ""
 }
 
-func isRecipientSlotKey(key string) bool {
-	for _, alias := range recipientSlotKeys {
-		if strings.EqualFold(key, alias) {
-			return true
-		}
-	}
-	return false
-}
-
 func isEffectPathSlotKey(key string) bool {
 	for _, alias := range effectPathSlotKeys {
 		if strings.EqualFold(key, alias) {
@@ -1449,27 +1476,6 @@ func collectPathSlots(args map[string]any) ([]string, string) {
 
 func pathContainsShellGrammar(path string) bool {
 	return strings.ContainsAny(path, pathShellMetacharacters)
-}
-
-func collectRecipientSlots(args map[string]any) ([]string, string) {
-	if args == nil {
-		return nil, "recipient is required"
-	}
-	values := make([]string, 0, len(recipientSlotKeys))
-	for key, val := range args {
-		if !isRecipientSlotKey(key) {
-			continue
-		}
-		s, isString := val.(string)
-		if !isString || strings.TrimSpace(s) == "" {
-			return nil, "recipient is required"
-		}
-		values = append(values, s)
-	}
-	if len(values) == 0 {
-		return nil, "recipient is required"
-	}
-	return values, ""
 }
 
 func recipientAllowlistConfigured(patterns []string) bool {

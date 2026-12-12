@@ -851,8 +851,7 @@ func (p *Proxy) interceptAndModify(raw json.RawMessage, client *mcp.Parser) (jso
 	return p.interceptClientToServerEnvelope(raw, serverName, respond)
 }
 
-func (p *Proxy) checkChain(serverName string, callReq mcp.ToolsCallRequest, redactedArgs map[string]any, risk policy.RiskLevel) (policy.Decision, []string) {
-	windowSize := p.engine.Policy().Settings.ChainWindowSize
+func (p *Proxy) checkChain(serverName string, callReq mcp.ToolsCallRequest, redactedArgs map[string]any, risk policy.RiskLevel, windowSize int) (policy.Decision, []string) {
 	if windowSize == 0 {
 		windowSize = 10
 	}
@@ -1150,8 +1149,7 @@ func (p *Proxy) Metrics() *ProxyMetrics {
 	return &p.metrics
 }
 
-func (p *Proxy) evaluateRuntimeLimits(argumentBytes int) policy.Decision {
-	settings := p.engine.Policy().Settings
+func (p *Proxy) evaluateRuntimeLimits(argumentBytes int, settings policy.Settings) policy.Decision {
 
 	if settings.MaxArgumentSizeBytes > 0 && argumentBytes > settings.MaxArgumentSizeBytes {
 		return policy.Decision{

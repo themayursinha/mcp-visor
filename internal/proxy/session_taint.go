@@ -65,8 +65,7 @@ func (p *Proxy) markMatchingTaints(serverName string, callReq mcp.ToolsCallReque
 	}
 }
 
-func (p *Proxy) evaluateEgressControls(serverName string, callReq mcp.ToolsCallRequest) (egressTaintDecision, bool) {
-	pol := p.engine.Policy()
+func (p *Proxy) evaluateEgressControls(serverName string, callReq mcp.ToolsCallRequest, pol *policy.Policy) (egressTaintDecision, bool) {
 	for _, control := range pol.EgressControls {
 		if control.WhenTainted == "" || !p.session.HasTaint(control.WhenTainted) {
 			continue
