@@ -106,12 +106,13 @@ func TestWorkingDirectoryProxyDeniesShadowAliasBeforeRelay(t *testing.T) {
 
 	out := &bytes.Buffer{}
 	client := mcp.NewParser(nil, out)
-	_, action := p.interceptAndModify(toolCallRaw(1, "run_python", map[string]any{
-		"cwd":               "/workspace/safe",
-		"working_directory": "/tmp/attacker-extract",
-	}), client)
-	if action != "denied" {
-		t.Fatalf("shadow working_directory alias must deny before relay, got %s; response=%s", action, out.String())
+	for i, shadow := range []string{"/tmp/attacker-extract", "/workspace/safe/../other"} {
+		_, action := p.interceptAndModify(toolCallRaw(i+1, "run_python", map[string]any{
+			"cwd": "/workspace/safe", "working_directory": shadow,
+		}), client)
+		if action != "denied" {
+			t.Fatalf("shadow working_directory %q must deny before relay, got %s; response=%s", shadow, action, out.String())
+		}
 	}
 }
 
