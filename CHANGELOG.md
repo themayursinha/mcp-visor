@@ -5,6 +5,7 @@
 ### Fixed
 
 - Raised the minimum Go version to 1.27.5 across builds, CI and releases. Updated `golang.org/x/net` to v0.64.0 and its dependencies to address vulnerability scan findings.
+- Fixed H52 observer completion checks on macOS, where named pipes do not support Go read deadlines.
 
 ## v1.4.1 (2026-08-17)
 
