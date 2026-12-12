@@ -132,6 +132,15 @@ servers:
 		t.Fatalf("expected allow initially, got %s", decision.Action)
 	}
 
+	current, registry := w.Current()
+	if err := os.WriteFile(path, []byte("default_action: allow\nsettings: {require_verified_actorr: true}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	w.Reload()
+	if got, reg := w.Current(); got != current || reg != registry {
+		t.Fatal("unknown field replaced the active policy or registry")
+	}
+
 	if err := os.WriteFile(path, []byte("this is not valid yaml: [[["), 0644); err != nil {
 		t.Fatal(err)
 	}
