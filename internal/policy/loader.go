@@ -28,7 +28,9 @@ func Load(data []byte) (*Policy, error) {
 	policy := DefaultPolicy()
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	if err := decoder.Decode(&policy); err != nil {
+	if err := decoder.Decode(&policy); err == io.EOF {
+		return nil, fmt.Errorf("parse policy: empty policy file")
+	} else if err != nil {
 		return nil, fmt.Errorf("parse policy: %w", err)
 	}
 	if policy == nil {
