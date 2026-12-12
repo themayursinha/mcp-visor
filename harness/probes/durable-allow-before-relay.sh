@@ -296,6 +296,10 @@ def parse_ts(s):
     s = s.strip()
     if s.endswith("Z"):
         s = s[:-1] + "+00:00"
+    # Older Python accepts only 3 or 6 fractional digits. Go emits 0–9.
+    import re
+    s = re.sub(r"\.([0-9]{1,9})(?=[+-])",
+               lambda m: "." + m[1].ljust(6, "0")[:6], s)
     return datetime.fromisoformat(s)
 
 if rc != "0":
@@ -413,6 +417,10 @@ def parse_ts(s):
     s = s.strip()
     if s.endswith("Z"):
         s = s[:-1] + "+00:00"
+    # Older Python accepts only 3 or 6 fractional digits. Go emits 0–9.
+    import re
+    s = re.sub(r"\.([0-9]{1,9})(?=[+-])",
+               lambda m: "." + m[1].ljust(6, "0")[:6], s)
     return datetime.fromisoformat(s)
 
 if not os.path.isfile(marker_path):
