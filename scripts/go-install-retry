@@ -16,21 +16,16 @@
 # between attempts, so a retry only re-fetches what is still missing and
 # successive attempts converge instead of starting over.
 #
-# Usage: bash scripts/go-install-retry <module@version> [attempts]
+# Usage: bash scripts/go-install-retry <module@version>
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 ]]; then
-  echo "usage: $0 <module@version> [attempts]" >&2
+if [[ $# -ne 1 ]]; then
+  echo "usage: $0 <module@version>" >&2
   exit 2
 fi
 
 module="$1"
-attempts="${2:-4}"
-
-if ! [[ "$attempts" =~ ^[1-9][0-9]*$ ]]; then
-  echo "attempts must be a positive integer, got '$attempts'" >&2
-  exit 2
-fi
+attempts=4
 
 for (( attempt = 1; attempt <= attempts; attempt++ )); do
   if go install "$module"; then
