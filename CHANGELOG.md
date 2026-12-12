@@ -4,7 +4,8 @@
 
 ### Fixed
 
-- Coordinated Go toolchain bump 1.26.6 → 1.26.8 across `go.mod`, CI, release, supply-chain audit, and the digest-pinned Docker builder. Supersedes #98, which moved only the Dockerfile builder and would have shipped an image built with an untested toolchain.
+- Raised the minimum Go version to 1.27.5 across builds, CI and releases. Updated `golang.org/x/net` to v0.64.0 and its dependencies to address vulnerability scan findings.
+- Fixed H52 observer completion checks on macOS, where named pipes do not support Go read deadlines.
 
 ## v1.4.1 (2026-08-17)
 

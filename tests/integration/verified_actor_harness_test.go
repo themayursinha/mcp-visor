@@ -694,7 +694,9 @@ func runIdentityHarness(t *testing.T, visor, backend string, opts h52Options) h5
 	if cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
-	<-waitCh
+	if err := <-waitCh; err != nil {
+		t.Logf("visor shutdown after barrier: %v", err)
+	}
 	h52DrainClient(r, clientByID)
 	res.completionLine = h52ReadCompletion(t, fifo, 10*time.Second)
 	loadArtifacts()
@@ -727,7 +729,7 @@ func h52CreateArmedFIFO(t *testing.T) (string, *os.File) {
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Fatalf("create completion fifo: %v", err)
 	}
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		t.Fatalf("arm completion fifo: %v", err)
 	}
@@ -793,22 +795,31 @@ func h52DrainClient(r *bufio.Reader, byID map[string][]string) {
 
 func h52ReadCompletion(t *testing.T, fifo *os.File, timeout time.Duration) string {
 	t.Helper()
-	if err := fifo.SetReadDeadline(time.Now().Add(timeout)); err != nil {
-		t.Fatalf("H52 UNKNOWN: set completion fifo deadline: %v", err)
-	}
-	line, err := bufio.NewReader(fifo).ReadString('\n')
+	line, err := h52TryReadCompletion(fifo, timeout)
 	if err != nil {
 		t.Fatalf("H52 UNKNOWN: the observer session did not complete (%v)", err)
 	}
-	return strings.TrimSpace(line)
+	return line
 }
 
 func h52TryReadCompletion(fifo *os.File, timeout time.Duration) (string, error) {
-	if err := fifo.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+	deadline := time.Now().Add(timeout)
+	if err := fifo.SetReadDeadline(deadline); err != nil && !errors.Is(err, os.ErrNoDeadline) {
 		return "", err
 	}
-	line, err := bufio.NewReader(fifo).ReadString('\n')
-	return strings.TrimSpace(line), err
+	// macOS named pipes lack Go deadlines. Retry nonblocking reads there,
+	// keeping partial records until the observer writes the final newline.
+	r := bufio.NewReader(fifo)
+	var line strings.Builder
+	for time.Now().Before(deadline) {
+		part, err := r.ReadString('\n')
+		line.WriteString(part)
+		if !errors.Is(err, syscall.EAGAIN) {
+			return strings.TrimSpace(line.String()), err
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return "", os.ErrDeadlineExceeded
 }
 
 func h52ArtifactPrefix(raw []byte) (prefix, terminal []byte) {
