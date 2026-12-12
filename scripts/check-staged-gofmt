@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Read the index directly, including skip-worktree and assume-unchanged entries.
+set -eu
+cd "$(dirname "$0")/.."
+exec python3 - <<'PY'
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def records(raw):
+    for record in raw.split(b"\0"):
+        if record:
+            meta, path = record.split(b"\t", 1)
+            yield path, meta.split()
+
+
+index = {}
+for path, (mode, blob, stage) in records(git("ls-files", "--stage", "-z")):
+    if stage != b"0":
+        raise SystemExit(f"Unmerged index entry: {path!r}")
+    index[path] = mode, blob
+
+head = {}
+if subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"],
+                  stdout=subprocess.DEVNULL, check=False).returncode == 0:
+    for path, (mode, _, blob) in records(git("ls-tree", "-r", "-z", "HEAD")):
+        head[path] = mode, blob
+
+regular = {b"100644", b"100755"}
+changed = {}
+for path, (mode, blob) in index.items():
+    if not path.endswith(b".go"):
+        continue
+    if mode == b"120000":
+        link = git("cat-file", "blob", blob)
+        target = os.path.normpath(os.path.join(os.path.dirname(path), link))
+        if (not os.path.islink(path) or os.readlink(path) != link
+                or target not in index or index[target][0] not in regular):
+            raise SystemExit(f"Unverified staged Go symlink: {path!r}")
+        # A target need not end in .go. Always check its staged contents.
+        changed[path] = index[target][1]
+    elif mode not in regular:
+        raise SystemExit(f"Unsupported index mode for {path!r}")
+    elif head.get(path) != (mode, blob):
+        changed[path] = blob
+
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "staged.go"
+    for path, blob in changed.items():
+        source.write_bytes(git("cat-file", "blob", blob))
+        result = subprocess.run(["gofmt", "-l", source], capture_output=True, check=False)
+        if result.returncode or result.stdout:
+            raise SystemExit(f"Staged Go file needs formatting or repair: {path!r}")
+print(f"staged gofmt: clean ({len(changed)} blobs checked)")
+PY
