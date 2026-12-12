@@ -2,6 +2,10 @@
 
 Reference for the MCP Visor policy schema v1. Policy files are YAML documents that define exactly which MCP tools are allowed, under what conditions, with what restrictions.
 
+Use one YAML mapping per file. Unknown fields, including misspelled settings and tool restrictions, cause loading to fail. Empty files, null documents and extra YAML documents also fail. An explicit `{}` uses the default policy.
+
+Run `mcp-visor lint policy.yaml` before upgrading. An invalid policy prevents startup. If a running proxy rejects an edit, it logs the error and keeps the previous policy and registry active.
+
 ## Schema Overview
 
 ```

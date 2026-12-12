@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Policy loading now rejects unknown fields, empty or null documents and multiple YAML documents. Run `mcp-visor lint` on existing policies before upgrading. Rejected reloads preserve the active policy.
+
 ### Fixed
 
 - Raised the minimum Go version to 1.27.5 across builds, CI and releases. Updated `golang.org/x/net` to v0.64.0 and its dependencies to address vulnerability scan findings.

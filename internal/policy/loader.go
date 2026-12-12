@@ -1,9 +1,11 @@
 package policy
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 
@@ -24,7 +26,20 @@ func LoadFile(path string) (*Policy, error) {
 
 func Load(data []byte) (*Policy, error) {
 	policy := DefaultPolicy()
-	if err := yaml.Unmarshal(data, policy); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&policy); err == io.EOF {
+		return nil, fmt.Errorf("parse policy: empty policy file")
+	} else if err != nil {
+		return nil, fmt.Errorf("parse policy: %w", err)
+	}
+	if policy == nil {
+		return nil, fmt.Errorf("parse policy: expected a YAML mapping")
+	}
+	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
+		if err == nil {
+			return nil, fmt.Errorf("parse policy: expected exactly one YAML document")
+		}
 		return nil, fmt.Errorf("parse policy: %w", err)
 	}
 	if err := policy.Validate(); err != nil {
