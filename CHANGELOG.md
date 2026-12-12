@@ -6,8 +6,11 @@
 
 - Policy loading now rejects unknown fields, empty or null documents and multiple YAML documents. Run `mcp-visor lint` on existing policies before upgrading. Rejected reloads preserve the active policy.
 
+- Policy activation now checks rule types, patterns, identity references, time windows and taint references before swapping in a compiled snapshot. Correct invalid references before restarting.
+
 ### Fixed
 
+- Working-directory rules now reject standalone `.` and `..` path components with either slash style. Ordinary dotted names remain eligible for matching.
 - Raised the minimum Go version to 1.27.5 across builds, CI and releases. Updated `golang.org/x/net` to v0.64.0 and its dependencies to address vulnerability scan findings.
 - Fixed H52 observer completion checks on macOS, where named pipes do not support Go read deadlines.
 
