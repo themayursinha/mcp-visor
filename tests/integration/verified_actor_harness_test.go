@@ -694,7 +694,7 @@ func runIdentityHarness(t *testing.T, visor, backend string, opts h52Options) h5
 	if cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
-	<-waitCh
+	_ = <-waitCh // The process was deliberately killed above.
 	h52DrainClient(r, clientByID)
 	res.completionLine = h52ReadCompletion(t, fifo, 10*time.Second)
 	loadArtifacts()

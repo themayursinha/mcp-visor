@@ -219,7 +219,7 @@ func TestHTTPTransportAllowsConcurrentReadAndWrite(t *testing.T) {
 
 	_ = pw.Close()
 	select {
-	case <-doneRead:
+	case _ = <-doneRead: // Only completion matters after closing the pipe.
 	case <-time.After(2 * time.Second):
 		t.Fatal("ReadRaw did not exit after SSE close")
 	}
