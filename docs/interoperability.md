@@ -1,6 +1,6 @@
 # MCP Visor — Real MCP Interoperability Matrix
 
-Status: **maintained evidence** (Phase 1 matrix verified 2026-08-03; Qwen third-party cell added 2026-08-17 on `main`).
+Status: **maintained evidence** (Phase 1 matrix verified 2026-08-03; Qwen third-party cell added 2026-08-17 on `main`; tagged interop suite and Python SDK path B re-run 2026-12-19 on `main` at `b05bc46`).
 
 This page records which real MCP servers and client invocation paths have been
 run through MCP Visor, what enforcement cells are proven, and what remains
@@ -40,12 +40,12 @@ non-mock path from this document.
 
 | # | Client path | Server | Transport | Cases | Result |
 |---|---|---|---|---|---|
-| S1 | A (raw JSON-RPC) | Filesystem | stdio | initialize, tools/list, allowed `read_file` reaches server, denied read outside sandbox, audit allow+deny | ✅ `TestInteropFilesystemStdio` |
-| S2 | A (raw JSON-RPC) | Fetch | stdio | initialize, tools/list, allowed fetch to local sink, denied unregistered tool, audit | ✅ `TestInteropFetchStdio` |
-| S3 | A (raw JSON-RPC) | Filesystem | stdio | sensitive read taints session → `write_file` egress denied before server execution, audit cites taint + egress control | ✅ `TestInteropFilesystemTaintEgress` |
-| S4 | B (Python SDK) | Filesystem | stdio | initialize, tools/list, allowed `read_file` returns content through Visor | ✅ manual smoke (see reproduce) |
-| R1 | A (raw JSON-RPC) | Local SSE mock remote | HTTP+SSE | initialize, tools/list, allowed `tools/call` reaches remote, denied tool blocked before relay, audit | ✅ `TestInteropRemotePostHandshake` |
-| Q1 | proof client (`examples/qwen-mm-plugins-demo/demo-client.py`) | Qwen-MM-Plugins `core` | stdio | allowlisted `read_image`/`media_info` reach server; unlisted `crop`/`visualize` denied before relay; JSON-RPC + hash-chained ledger | ✅ maintainer-run demo (not CI) |
+| S1 | A (raw JSON-RPC) | Filesystem | stdio | initialize, tools/list, allowed `read_file` reaches server, denied read outside sandbox, audit allow+deny | ✅ `TestInteropFilesystemStdio` (re-run 2026-12-19) |
+| S2 | A (raw JSON-RPC) | Fetch | stdio | initialize, tools/list, allowed fetch to local sink, denied unregistered tool, audit | ✅ `TestInteropFetchStdio` (re-run 2026-12-19) |
+| S3 | A (raw JSON-RPC) | Filesystem | stdio | sensitive read taints session → `write_file` egress denied before server execution, audit cites taint + egress control | ✅ `TestInteropFilesystemTaintEgress` (re-run 2026-12-19) |
+| S4 | B (Python SDK) | Filesystem | stdio | initialize, tools/list, allowed `read_file` returns content through Visor | ✅ manual smoke re-run 2026-12-19 (see reproduce) |
+| R1 | A (raw JSON-RPC) | Local SSE mock remote | HTTP+SSE | initialize, tools/list, allowed `tools/call` reaches remote, denied tool blocked before relay, audit | ✅ `TestInteropRemotePostHandshake` (re-run 2026-12-19) |
+| Q1 | proof client (`examples/qwen-mm-plugins-demo/demo-client.py`) | Qwen-MM-Plugins `core` | stdio | allowlisted `read_image`/`media_info` reach server; unlisted `crop`/`visualize` denied before relay; JSON-RPC + hash-chained ledger | ✅ maintainer-run demo (not CI; **not** re-run 2026-12-19) |
 | R2 | A | Third-party hosted remote | HTTP+SSE | not tested | ⛔ experimental — see Remote honesty |
 
 Q1 is a **maintainer-run** third-party MCP proof, not an independent deployment. The Qwen server is launched via `uvx`, which H20 treats as an unpinnable registry runner — do not claim stdio identity attestation on that path. Reproduce: `examples/qwen-mm-plugins-demo/README.md`.
@@ -85,6 +85,51 @@ Under `examples/policies/interop/`:
 - `fetch-egress.yaml` — fetch tool registered, sensitive-URL taint source,
   egress control denying further fetch after a sensitive fetch.
 - `remote-mock.yaml` — tools for the local SSE mock remote cell.
+
+## Latest run (19 Dec 2026)
+
+Re-run on `main` at `b05bc46` (`chore(deps): bump alpine from 3.24 to 3.25 (#183)`),
+after the v1.5.0 release. Host: Linux amd64. Go `go1.27.5 linux/amd64`.
+`npx` 11.21.2 (Node v22.24.0) was already on PATH. `uvx` was not on PATH at
+the start of the run; `uv`/`uvx` 0.14.0 was installed with `pip3 install --user uv`
+so the fetch cell could run against the real server instead of skipping.
+Python 3.12.3.
+
+Tagged suite command:
+
+```bash
+go test -tags interop ./tests/integration/ -run 'TestInterop' -v -count=1
+```
+
+Result: **5 passed, 0 failed, 0 skipped** (`ok github.com/themayursinha/mcp-visor/tests/integration 13.275s`).
+
+| Test | Result |
+|---|---|
+| `TestInteropPoliciesLoad` | PASS |
+| `TestInteropFilesystemStdio` | PASS |
+| `TestInteropFilesystemTaintEgress` | PASS |
+| `TestInteropFetchStdio` | PASS |
+| `TestInteropRemotePostHandshake` | PASS |
+
+The suite built `mcp-visor` from this checkout, created `/tmp/interop-sandbox`,
+started `@modelcontextprotocol/server-filesystem@2026.7.10` via `npx -y`, and
+started `mcp-server-fetch@2026.7.10` via `uvx --with mcp==1.26.0`. First-run
+package fetch used the public npm and PyPI indexes. The fetch cell targeted a
+loopback HTTP sink only. Observed through the proxy: filesystem
+`secure-filesystem-server 0.2.0`; fetch `mcp-fetch 1.26.0`. `npx` printed a
+deprecation warning for the pinned filesystem package; the pin still started
+and the filesystem cells passed.
+
+Client path B was also re-run with the recipe below. The Python SDK client
+printed `SERVER_INFO` for `secure-filesystem-server` `0.2.0` with
+`protocolVersion` `2025-11-25`, listed the filesystem tools, returned
+`"hello world\n"` from `read_file`, and the audit log contained
+`tool_call_allowed` for `read_file`. The tagged Go tests still offer
+`protocolVersion` `2024-11-05` and do not assert the negotiated version.
+
+Not re-run on this date: Qwen cell Q1, hosted remote R2, and the manual
+inspector/desktop smoke. This page does not treat those as verified on
+19 Dec 2026.
 
 ## Reproduce
 
