@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.5.0 (2026-12-19)
 
-> Work on `main` after v1.4.1. Policy loading is stricter than the published tag: unknown fields, empty or null documents, and multiple YAML documents now fail. Run `mcp-visor lint` on existing policies before upgrading.
+> v1.5.0 is the post-v1.4.1 release. Policy loading is stricter than v1.4.1: unknown fields, empty or null documents, and multiple YAML documents now fail. Run `mcp-visor lint` on existing policies before upgrading.
 
 ### Added
 
