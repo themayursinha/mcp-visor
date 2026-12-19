@@ -22,7 +22,7 @@ MCP Visor is a deterministic policy enforcement proxy. It does not use an LLM to
 ### Defense Layers
 
 1. **Deterministic policy** — No AI in the decision path
-2. **Fail-closed** — Unknown tools denied by default; a missing or non-durable `-audit-log` denies every allow
+2. **Fail-closed** — Unknown tools denied by default; a missing or non-durable `-audit-log` denies every allow. Policy compilation rejects unsupported rule types, invalid deny/query/chain/redaction regular expressions, malformed path globs, and unresolved identity and taint references before startup or reload. A rejected reload keeps the previously active policy.
 3. **Pattern redaction** — Replaces configured matches in arguments and textual outputs; encoded, structured, and unmatched secrets can pass
 4. **Chain detection** — Blocks read→send patterns regardless of individual tool policies
 5. **Audit logging** — JSONL on a trusted regular file. Terminal allows are fully appended and `Sync()`'d before relay (H19). Other selected events are appended without `Sync()`. Healthy files recover hash linkage on reopen; incomplete/corrupt tails fail closed.
@@ -41,14 +41,13 @@ MCP Visor is a deterministic policy enforcement proxy. It does not use an LLM to
 - No built-in rate limiting or DoS protection
 - Approval is file-based; an attacker with write access to the approval directory can forge approvals
 - Durable approval engine persists pending/receipts under a state directory but is not yet the default serve path
-- Invalid deny/chain/redaction regexes and unknown rule types are not fully fail-closed at `serve` time
 - Declared destination fields are not enforced; path rules omit `uri`, and basename-only sensitive-file matching has gaps
 - OTLP `policy.reason`, dashboard/trace data, and pre-logger SIEM/webhook events can expose values not removed by configured redaction
 - Notification-form `tools/call` is blocked on stdio and remote client paths, including the post-initialize handshake slot (no relay, no JSON-RPC response).
 - Recognizable malformed `tools/call` envelopes with an `id` receive an error response and are not relayed; unrelated invalid JSON is still forwarded unchanged.
 - Duplicate `method` keys where any value resolves to `tools/call` are blocked before relay.
 - JSON-RPC batches containing a `tools/call` element are blocked before relay; non-tools batches forward unchanged.
-- Strict lint is not a complete enforcement gate; the linter-only composite rule passes, and `--no-warnings` can neutralize strict warning failures
+- Strict lint is not a complete enforcement gate; `--no-warnings` can neutralize strict warning failures. Loader errors still prevent activation, including unsupported rule types such as `deny_command_pattern_composite`.
 - H32 is an optional authenticated, request-bound assertion gate. `settings.instruction_authority_continuity` (default off) requires a policy-pinned Ed25519 assertion from a trusted issuer outside the MCP client/model. Assertions bind the exact canonical pre-redaction request, object/root, session, client, logical server, tool, expiry, and a single-use nonce. Visor strips `params._meta["mcp-visor/instruction-authority/v1"]` before relay and preserves unrelated metadata. An unsigned self-asserted `TRUSTED_USER` envelope is denied. Standard MCP clients omit this assertion: they are unprotected while off and denied while on. Share `--session-id`/`--client-id` with the issuer out of band. No private key enters Visor. This does not claim “Wiz fixed” or universal production prevention.
 - H33–H43 remain isolated evaluators and are not invoked on the proxy `tools/call` path. A passing island demo does not mean that class is enforced in production.
 

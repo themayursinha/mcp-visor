@@ -2,17 +2,38 @@
 
 ## Unreleased
 
+> Work on `main` after v1.4.1. Policy loading is stricter than the published tag: unknown fields, empty or null documents, and multiple YAML documents now fail. Run `mcp-visor lint` on existing policies before upgrading.
+
+### Added
+
+- Mandate-style argument slots enforced on `tools/call`: `allow_recipient`, `require_path_literal`, `allow_resource_owner`, `allow_path_slot`, `allow_destination`, `allow_working_directory`, `deny_secret`, `allow_application`, `allow_skill`, `deny_permission_bypass`, and `allow_activation`.
+- Delegation ceilings via `max_spawn_depth` for tools marked `delegates`. Zero (default) disables enforcement.
+- Optional process-start `VerifiedActorContext` ingest on `-verified-actor-fd`. `settings.require_verified_actor` or tool `required_scopes` fail closed without a valid context (H50). MCP `tools/call` arguments are never a source of that context.
+- Optional authenticated H32 request-bound assertion gate (`settings.instruction_authority_continuity`, default off). Standard MCP clients omit the assertion: they are unprotected while off and denied while on.
+- Opt-in H44 lineage gate (`lineage_require`) over an operator-bound session identity.
+- Opt-in local stdio kinetic session stop: `mcp-visor stop` plus `--kill-switch-dir`. Empty dir disables the feature. This is a runaway-process stop for a cooperative same-UID child, not an independent kill authority.
+- Default-off trajectory advisor (`-trajectory-advisor`) and capability-accounting evaluator (`-capability-eval` or `settings.capability_accounting`). Neither can authorize a call.
+- Proof islands H32–H43 with demos. H33–H43 remain isolated evaluators and are not invoked on the proxy `tools/call` path. A passing island demo does not mean that class is enforced in production.
+- Proof Console (`go run ./examples/demo-runner -ui`), monitor-vs-proof deny-before-relay demo, and related containment demos.
+- Release SBOM, keyless signing, and SLSA provenance.
+
 ### Changed
 
 - Policy loading now rejects unknown fields, empty or null documents and multiple YAML documents. Run `mcp-visor lint` on existing policies before upgrading. Rejected reloads preserve the active policy.
-
 - Policy activation now checks rule types, patterns, identity references, time windows and taint references before swapping in a compiled snapshot. Correct invalid references before restarting.
+- Unsupported rule types, including `deny_command_pattern_composite`, fail policy load. Invalid deny/query/chain/redaction regular expressions fail closed at startup and reload.
+- Minimum Go version is 1.27.5 across builds, CI and releases.
 
 ### Fixed
 
 - Working-directory rules now reject standalone `.` and `..` path components with either slash style. Ordinary dotted names remain eligible for matching.
-- Raised the minimum Go version to 1.27.5 across builds, CI and releases. Updated `golang.org/x/net` to v0.64.0 and its dependencies to address vulnerability scan findings.
+- Updated `golang.org/x/net` to v0.64.0 and its dependencies to address vulnerability scan findings. Also raised gRPC after GHSA-2v4p-qf9q-27wj.
 - Fixed H52 observer completion checks on macOS, where named pipes do not support Go read deadlines.
+- Kinetic stop tolerates concurrent creation of the control subdirectory.
+
+### Documentation
+
+- Reconciled `SECURITY.md` fail-closed claims, `CONTRIBUTING.md` dependencies, README CLI (`mcp-visor stop`), and the architecture example-policy inventory with current `main`.
 
 ## v1.4.1 (2026-08-17)
 

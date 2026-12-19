@@ -12,7 +12,7 @@ go mod download
 
 ```bash
 make build     # Build
-make test      # Run all tests (68 tests)
+make test      # Run all tests
 make vet       # Run go vet
 make demo      # Run the interactive demo
 make fmt       # Format code (fixes gofmt drift)
@@ -84,4 +84,4 @@ Pass the complexity budget gate in `docs/complexity-budget.md` first.
 
 ## Dependency Policy
 
-Minimal. The only non-stdlib dependency is `gopkg.in/yaml.v3` for policy parsing. Avoid pulling in frameworks. The visor is a security tool; the TCB must remain small.
+Keep the TCB small. Direct dependencies in `go.mod` are `gopkg.in/yaml.v3` for policy parsing, `github.com/fsnotify/fsnotify` for policy watch, OpenTelemetry/OTLP, and gRPC. Policy parsing uses `gopkg.in/yaml.v3` only among direct deps for the decision hot path. Avoid pulling in frameworks. The visor is a security tool.

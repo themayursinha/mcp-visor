@@ -131,7 +131,7 @@ internal/
 examples/
   demo-mcp-server/              Mock MCP server for testing/demos
   demo-runner/                  Interactive demo walkthrough
-  policies/                     5 example policy files
+  policies/                     26 example policy files
   malicious-prompts/            5 documented prompt injection scenarios
   n8n/                          n8n control plane blueprint
 tests/
