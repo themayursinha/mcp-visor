@@ -223,6 +223,7 @@ Advanced capabilities include signed decision receipts, Vault Transit signing, w
 ```text
 mcp-visor serve [flags]    Run the proxy
 mcp-visor lint [--strict] <policy>  Supplemental policy validation; not a complete fail-closed gate
+mcp-visor stop [flags]     Publish an opt-in kinetic stop command
 mcp-visor version          Print version
 ```
 
