@@ -136,7 +136,7 @@ if [ "$STATUS" -eq 0 ]; then
       trailing_json_actor_payload
       actor_expires_while_approval_pending
       multiple_audiences_where_exactly_one_is_required
-      gap_probe_wrong_audience_is_not_enforced
+      mismatched_audience_denied
     )
     for sub in "${H52_REQUIRED_SUBTESTS[@]}"; do
       if ! grep -q -- "--- PASS: TestVerifiedActorBackendObserver/${sub} (" "$ART/test.log"; then

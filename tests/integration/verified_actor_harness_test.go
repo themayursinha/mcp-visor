@@ -1952,7 +1952,7 @@ func TestVerifiedActorBackendObserver(t *testing.T) {
 		h52RequireStartupRefusal(t, res, "audience")
 	})
 
-	t.Run("gap_probe_wrong_audience_is_not_enforced", func(t *testing.T) {
+	t.Run("mismatched_audience_denied", func(t *testing.T) {
 		res := runIdentityHarness(t, visor, backend, h52Options{
 			name: "audience-gap", policy: h52PolicyIdentityRequired,
 			actor:     h52Actor(t, func(c *actorcontext.Context) { c.Audience = "https://attacker.example.test" }),
