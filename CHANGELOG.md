@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Actor-gated `tools/call` now denies when the process-start `VerifiedActorContext` audience does not exactly match `settings.verified_actor_audience`. A missing pin also fails closed.
+
 ## v1.5.0 (2026-12-19)
 
 > v1.5.0 is the post-v1.4.1 release. Policy loading is stricter than v1.4.1: unknown fields, empty or null documents, and multiple YAML documents now fail. Run `mcp-visor lint` on existing policies before upgrading.

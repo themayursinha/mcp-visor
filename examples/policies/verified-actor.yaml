@@ -9,6 +9,7 @@ default_action: deny
 
 settings:
   require_verified_actor: true
+  verified_actor_audience: "https://visor-gateway.example.test"
 
 servers:
   - name: "filesystem"

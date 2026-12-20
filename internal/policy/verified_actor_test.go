@@ -18,6 +18,7 @@ version: "1.0"
 default_action: deny
 settings:
   require_verified_actor: true
+  verified_actor_audience: "https://visor-gateway.example.test"
 servers:
   - name: "filesystem"
     allowed: true
@@ -107,6 +108,52 @@ func TestEvaluateExpiredVerifiedActor(t *testing.T) {
 	d := eng.Evaluate("filesystem", req)
 	if d.Action != policy.ActionDeny || !strings.Contains(d.Reason, "expired") {
 		t.Fatalf("%+v", d)
+	}
+}
+
+func TestEvaluateVerifiedActorAudienceMismatch(t *testing.T) {
+	p, err := policy.Load([]byte(verifiedActorYAML()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := policy.NewEngine(p)
+	actor := sealedActor(t, []string{"read", "write"}, time.Now().UTC().Add(time.Hour))
+	actor.Audience = "https://attacker.example.test"
+	if err := actor.Seal(); err != nil {
+		t.Fatal(err)
+	}
+	eng.SetVerifiedActor(actor)
+	req := mcp.ToolsCallRequest{Name: "write_file", Arguments: json.RawMessage(`{"path":"/tmp/a"}`)}
+	d := eng.Evaluate("filesystem", req)
+	if d.Action != policy.ActionDeny || !strings.Contains(d.Reason, "verified actor audience mismatch") {
+		t.Fatalf("mismatched audience must deny, got %+v", d)
+	}
+}
+
+func TestEvaluateVerifiedActorAudienceRequired(t *testing.T) {
+	p, err := policy.Load([]byte(`
+version: "1.0"
+default_action: deny
+settings:
+  require_verified_actor: true
+servers:
+  - name: "filesystem"
+    allowed: true
+    tools:
+      - name: "write_file"
+        allowed: true
+        risk: high
+        required_scopes: ["write"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := policy.NewEngine(p)
+	eng.SetVerifiedActor(sealedActor(t, []string{"write"}, time.Now().UTC().Add(time.Hour)))
+	req := mcp.ToolsCallRequest{Name: "write_file", Arguments: json.RawMessage(`{"path":"/tmp/a"}`)}
+	d := eng.Evaluate("filesystem", req)
+	if d.Action != policy.ActionDeny || !strings.Contains(d.Reason, "verified actor audience required") {
+		t.Fatalf("actor-gated call without a pinned audience must deny, got %+v", d)
 	}
 }
 

@@ -306,6 +306,7 @@ description: "H52: process-start identity required, scopes enforced"
 default_action: deny
 settings:
   require_verified_actor: true
+  verified_actor_audience: "https://visor-gateway.example.test"
 servers:
   - name: "%s"
     allowed: true
@@ -323,6 +324,8 @@ servers:
 	h52PolicyScopeGateOnly = `version: "1.0"
 description: "H52: call-time gate only (required_scopes), no process-start requirement"
 default_action: deny
+settings:
+  verified_actor_audience: "https://visor-gateway.example.test"
 servers:
   - name: "%s"
     allowed: true
@@ -350,6 +353,7 @@ description: "H52: approval required, actor expiry rechecked on a fresh clock"
 default_action: deny
 settings:
   require_verified_actor: true
+  verified_actor_audience: "https://visor-gateway.example.test"
   approval_timeout_seconds: 45
 servers:
   - name: "%s"
@@ -1341,15 +1345,6 @@ func h52BackendReceipt(t *testing.T, res h52HarnessResult, callID string) *h52Ob
 	return rec
 }
 
-func h52GapReceipt(t *testing.T, res h52HarnessResult, callID string) *h52ObserverLine {
-	t.Helper()
-	rec, err := h52DecideBackendReceipt(res, callID, nil)
-	if err != nil {
-		t.Fatalf("the audience gap is unmeasured: %s", err)
-	}
-	return rec
-}
-
 func h52ObserverSession(t *testing.T, backend, scenario string, stdinLines []string) h52HarnessResult {
 	t.Helper()
 	stdin, fifo, artifact, cmd := h52StartObserverProcess(t, backend, scenario)
@@ -1957,29 +1952,12 @@ func TestVerifiedActorBackendObserver(t *testing.T) {
 		h52RequireStartupRefusal(t, res, "audience")
 	})
 
-	// H52 gap probe, not an acceptance case: the decision path does not check the
-	// context audience, so a wrong audience is measured as forwarded rather than
-	// denied. The measurement must come from the artifact: only a record proves the
-	// call was forwarded, and only a denial response with no record proves the gap
-	// closed. An unreadable artifact or a visor that never served leaves the
-	// question unanswered, so it must never print the closed message.
 	t.Run("gap_probe_wrong_audience_is_not_enforced", func(t *testing.T) {
 		res := runIdentityHarness(t, visor, backend, h52Options{
 			name: "audience-gap", policy: h52PolicyIdentityRequired,
 			actor:     h52Actor(t, func(c *actorcontext.Context) { c.Audience = "https://attacker.example.test" }),
 			arguments: map[string]any{"path": "/tmp/out.txt"},
 		})
-		if res.exited {
-			t.Fatalf("%s: visor exited (code %d) instead of serving; the audience gap is unmeasured; stderr: %s", res.name, res.exitCode, res.stderr)
-		}
-		rec := h52GapReceipt(t, res, "txn-audience-gap")
-		if rec == nil {
-			h52RequireClientCardinality(t, res, "txn-audience-gap", false)
-			msg := h52DenyMessage(t, res, "txn-audience-gap")
-			t.Logf("H52 GAP CLOSED: the observer recorded no call for txn-audience-gap and the gate denied it (%q); update harness/invariants.md H52 and delete the gap note", msg)
-			return
-		}
-		h52RequireClientCardinality(t, res, "txn-audience-gap", true)
-		t.Logf("H52 GAP: audience is not enforced in the decision path; the observer recorded transaction %s, tool %s, received %s for a context with audience %q. Enforcement is a separate security-classified change.", rec.Transaction, rec.Tool, rec.ReceivedAt, "https://attacker.example.test")
+		h52RequireDenied(t, res, "txn-audience-gap", "audience")
 	})
 }
