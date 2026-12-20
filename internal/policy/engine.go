@@ -98,12 +98,33 @@ func (e *Engine) evaluateVerifiedActor(known bool, tool *ToolRule, pol *Policy) 
 	if err := e.verified.Check(time.Now().UTC()); err != nil {
 		return Decision{Action: ActionDeny, Reason: err.Error()}
 	}
+	if err := CheckVerifiedActorAudience(e.verified, pol); err != nil {
+		return Decision{Action: ActionDeny, Reason: err.Error()}
+	}
 	for _, scope := range scopes {
 		if !e.verified.HasScope(scope) {
 			return Decision{Action: ActionDeny, Reason: "verified actor scope missing: " + scope}
 		}
 	}
 	return Decision{Action: ActionAllow, Reason: "verified actor context"}
+}
+
+// CheckVerifiedActorAudience fails closed when an actor-gated call carries a
+// process-start context whose audience is missing or does not exactly match
+// settings.verified_actor_audience. The pin is operator policy, never a
+// tools/call field.
+func CheckVerifiedActorAudience(c *actorcontext.Context, pol *Policy) error {
+	want := ""
+	if pol != nil {
+		want = pol.Settings.VerifiedActorAudience
+	}
+	if strings.TrimSpace(want) == "" {
+		return fmt.Errorf("verified actor audience required")
+	}
+	if c == nil || c.Audience != want {
+		return fmt.Errorf("verified actor audience mismatch")
+	}
+	return nil
 }
 
 // OnReload registers a hook for successful policy reloads.

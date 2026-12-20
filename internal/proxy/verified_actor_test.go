@@ -225,6 +225,30 @@ func TestVerifiedActorEnforcementOffRelaysWithoutContext(t *testing.T) {
 	}
 }
 
+func TestVerifiedActorAudienceMismatchDeniedBeforeRelay(t *testing.T) {
+	ctx := phase1Actor(t, []string{"read", "write"})
+	ctx.Audience = "https://attacker.example.test"
+	if err := ctx.Seal(); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := newVerifiedActorProxy(t, verifiedActorYAML(t), ctx)
+	out := &bytes.Buffer{}
+	client := mcp.NewParser(nil, out)
+	obs := &recordingObserver{}
+	raw := toolCallRaw(7, "write_file", map[string]any{"path": "/tmp/out.txt", "content": "nope"})
+	forward, action := p.interceptAndModify(raw, client)
+	obs.observe(action, forward)
+	if action != "denied" {
+		t.Fatalf("mismatched audience must deny at intercept, got %s; response=%s", action, out.String())
+	}
+	if !strings.Contains(out.String(), "verified actor audience mismatch") {
+		t.Fatalf("denial must name audience mismatch, got %s", out.String())
+	}
+	if len(obs.received) != 0 {
+		t.Fatalf("mock server must not receive tools/call, got %v", obs.received)
+	}
+}
+
 func TestVerifiedActorExamplePolicyParses(t *testing.T) {
 	if _, err := policy.Load([]byte(verifiedActorYAML(t))); err != nil {
 		t.Fatalf("example verified-actor policy must parse: %v", err)
@@ -240,6 +264,7 @@ version: "1.0"
 default_action: deny
 settings:
   require_verified_actor: true
+  verified_actor_audience: "https://visor-gateway.example.test"
   approval_timeout_seconds: 5
 servers:
   - name: "filesystem"
@@ -470,6 +495,7 @@ version: "1.0"
 default_action: deny
 settings:
   require_verified_actor: true
+  verified_actor_audience: "https://visor-gateway.example.test"
   approval_timeout_seconds: 5
 servers:
   - name: "filesystem"

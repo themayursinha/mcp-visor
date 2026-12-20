@@ -710,7 +710,10 @@ func (p *Proxy) recheckVerifiedActor(pol *policy.Policy, serverName, toolName st
 	if p.cfg.VerifiedActor == nil || !verifiedActorRequired(pol, serverName, toolName) {
 		return nil
 	}
-	return p.cfg.VerifiedActor.Check(p.now())
+	if err := p.cfg.VerifiedActor.Check(p.now()); err != nil {
+		return err
+	}
+	return policy.CheckVerifiedActorAudience(p.cfg.VerifiedActor, pol)
 }
 
 func verifiedActorRequired(pol *policy.Policy, serverName, toolName string) bool {

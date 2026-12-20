@@ -72,6 +72,10 @@ type Settings struct {
 	// standalone --client-id deployments unchanged. omitempty so identity-less
 	// policy JSON bytes stay exact.
 	RequireVerifiedActor bool `yaml:"require_verified_actor" json:"RequireVerifiedActor,omitempty"`
+	// VerifiedActorAudience is the exact audience a process-start
+	// VerifiedActorContext must carry when the verified-actor gate is on.
+	// Empty means the pin is absent; actor-gated calls then fail closed.
+	VerifiedActorAudience string `yaml:"verified_actor_audience" json:"VerifiedActorAudience,omitempty"`
 }
 
 type Server struct {
