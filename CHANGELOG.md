@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Policy load now fails closed when a server sets a non-empty `allowed_destinations` or `denied_destinations` list. Empty or omitted lists still load. Destination control remains the tool rule `allow_destination`.
+
 ### Fixed
 
 - Actor-gated `tools/call` now denies when the process-start `VerifiedActorContext` audience does not exactly match `settings.verified_actor_audience`. A missing pin also fails closed.

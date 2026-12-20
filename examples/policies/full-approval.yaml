@@ -65,8 +65,6 @@ servers:
 
   - name: "github"
     allowed: true
-    allowed_destinations:
-      - "api.github.com"
     tools:
       - name: "github_create_issue"
         allowed: true

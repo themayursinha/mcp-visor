@@ -79,9 +79,12 @@ type Settings struct {
 }
 
 type Server struct {
-	Name                string             `yaml:"name"`
-	Transport           string             `yaml:"transport"`
-	Allowed             bool               `yaml:"allowed"`
+	Name      string `yaml:"name"`
+	Transport string `yaml:"transport"`
+	Allowed   bool   `yaml:"allowed"`
+	// AllowedDestinations and DeniedDestinations are accepted only when empty
+	// or omitted. A non-empty list fails policy load. Destination control is
+	// the tool rule allow_destination.
 	AllowedDestinations []string           `yaml:"allowed_destinations"`
 	DeniedDestinations  []string           `yaml:"denied_destinations"`
 	WorkspaceRoot       string             `yaml:"workspace_root,omitempty"`

@@ -52,8 +52,6 @@ servers:
 
   - name: "cloud"
     allowed: true
-    allowed_destinations:
-      - "*.amazonaws.com"
     tools:
       - name: "aws_iam_create_user"
         allowed: true
@@ -72,8 +70,6 @@ servers:
 
   - name: "github"
     allowed: true
-    allowed_destinations:
-      - "api.github.com"
     tools:
       - name: "github_read_code"
         allowed: true
