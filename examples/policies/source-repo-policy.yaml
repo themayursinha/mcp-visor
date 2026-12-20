@@ -43,8 +43,6 @@ servers:
 
   - name: "github"
     allowed: true
-    allowed_destinations:
-      - "api.github.com"
     tools:
       - name: "github_read_code"
         allowed: true

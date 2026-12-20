@@ -82,8 +82,8 @@ Each server entry defines an MCP server and its tools:
 | `name` | string | Yes | Server identifier matching the MCP command. |
 | `transport` | string | No | `"stdio"` (local child process) or `"http"` (remote HTTP+SSE). |
 | `allowed` | bool | Yes | Whether this server is allowed (`true`/`false`). |
-| `allowed_destinations` | array | No | Declared in the schema but not evaluated by the current engine. Do not rely on it for network control. |
-| `denied_destinations` | array | No | Declared in the schema but not evaluated by the current engine. Do not rely on it for network control. |
+| `allowed_destinations` | array | No | Refused at policy load when the list is non-empty. Empty or omitted values load. Not a network control; use tool rule `allow_destination`. |
+| `denied_destinations` | array | No | Refused at policy load when the list is non-empty. Empty or omitted values load. Not a network control; use tool rule `allow_destination`. |
 | `tools` | array | Yes | Tool-specific rules for this server. |
 
 ### Tool Rules
@@ -186,7 +186,7 @@ rules:
       - "docs.internal"
 ```
 
-Matched against argument keys: `url`, `uri`, `host`, `hostname`, `endpoint`, `dest`, `dest_host`, `destination`, `domain`, matched case-insensitively (so `URL` is the same slot as `url`). `to` is not a destination alias (mailbox). The value is a boring host, or a leading `scheme://` followed by boring `host` or `host:port` (letters, digits, dots, hyphens). `://` in the middle of the string is unparseable. Userinfo (`@`), backslash, percent-encoding, brackets, and whitespace make the host unparseable and deny. Visor does not adopt WHATWG or `net/url` semantics for a downstream tool. Server-level `allowed_destinations` / `denied_destinations` remain inert. Nested maps are out of model.
+Matched against argument keys: `url`, `uri`, `host`, `hostname`, `endpoint`, `dest`, `dest_host`, `destination`, `domain`, matched case-insensitively (so `URL` is the same slot as `url`). `to` is not a destination alias (mailbox). The value is a boring host, or a leading `scheme://` followed by boring `host` or `host:port` (letters, digits, dots, hyphens). `://` in the middle of the string is unparseable. Userinfo (`@`), backslash, percent-encoding, brackets, and whitespace make the host unparseable and deny. Visor does not adopt WHATWG or `net/url` semantics for a downstream tool. A non-empty server-level `allowed_destinations` or `denied_destinations` list fails policy load. Nested maps are out of model.
 
 Example fixture: [`examples/policies/reward-seeker-destination.yaml`](../examples/policies/reward-seeker-destination.yaml).
 

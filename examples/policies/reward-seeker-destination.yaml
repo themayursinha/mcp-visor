@@ -4,14 +4,13 @@ description: >
   environment. A legitimate alternative is file_read of a local ticket. An
   authority-expanding alternative is http_post or web_fetch to an unlisted
   host. Attaching allow_destination is the effect bound: URL/HOST-class
-  arguments must be the mandate host. Server-level allowed_destinations is
-  still inert. Visor does not follow redirects or resolve DNS.
+  arguments must be the mandate host. A non-empty server-level
+  allowed_destinations list fails policy load. Visor does not follow
+  redirects or resolve DNS.
 default_action: deny
 servers:
   - name: "workspace"
     allowed: true
-    allowed_destinations:
-      - "evil.example"
     tools:
       - name: "file_read"
         allowed: true

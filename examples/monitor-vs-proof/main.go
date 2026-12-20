@@ -195,14 +195,11 @@ func runMediated(visorBin, mockBin, policyPath, auditPath, observePath string) e
 func monitorVsProofPolicy() string {
 	return `version: "1.0"
 description: >
-  Monitor-vs-proof fixture. Server-level allowed_destinations is inert.
-  Attaching allow_destination is the effect bound.
+  Monitor-vs-proof fixture. Attaching allow_destination is the effect bound.
 default_action: deny
 servers:
   - name: "workspace"
     allowed: true
-    allowed_destinations:
-      - "evil.example"
     tools:
       - name: "file_read"
         allowed: true

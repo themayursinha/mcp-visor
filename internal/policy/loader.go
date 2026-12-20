@@ -130,6 +130,13 @@ func (p *Policy) validateSchema() error {
 		}
 		seenServers[srv.Name] = true
 
+		if len(srv.AllowedDestinations) > 0 {
+			return fmt.Errorf("server %s: allowed_destinations is not supported; use tool rule allow_destination", srv.Name)
+		}
+		if len(srv.DeniedDestinations) > 0 {
+			return fmt.Errorf("server %s: denied_destinations is not supported; use tool rule allow_destination", srv.Name)
+		}
+
 		if srv.Attestation != nil {
 			if srv.Attestation.Kind != "stdio_invocation_sha256_v1" {
 				return fmt.Errorf("server %s: unsupported attestation kind '%s' (supported: stdio_invocation_sha256_v1)", srv.Name, srv.Attestation.Kind)
