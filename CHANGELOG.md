@@ -1,14 +1,23 @@
 # Changelog
 
-## Unreleased
+## v1.5.1 (2026-12-30)
+
+> v1.5.1 is the post-v1.5.0 patch. It ships work already on `main` after v1.5.0: Alpine 3.25, recorded interop results, actor-gated audience deny, H52 audience docs, and fail-closed refusal of non-empty server destination fields.
 
 ### Changed
 
-- Policy load now fails closed when a server sets a non-empty `allowed_destinations` or `denied_destinations` list. Empty or omitted lists still load. Destination control remains the tool rule `allow_destination`.
+- Policy load now fails closed when a server sets a non-empty `allowed_destinations` or `denied_destinations` list. Empty or omitted lists still load. Destination control remains the tool rule `allow_destination` (#189).
+- Docker runtime image base is Alpine 3.25 (#183).
 
 ### Fixed
 
-- Actor-gated `tools/call` now denies when the process-start `VerifiedActorContext` audience does not exactly match `settings.verified_actor_audience`. A missing pin also fails closed.
+- Actor-gated `tools/call` now denies when the process-start `VerifiedActorContext` audience does not exactly match `settings.verified_actor_audience`. A missing pin also fails closed (#187).
+
+### Documentation
+
+- Recorded the 19 Dec 2026 tagged interop suite and Python SDK path B results on `main` at `b05bc46` (#186).
+- H52 harness docs now record that a mismatched audience is denied (#188).
+- `SECURITY.md` now matches `docs/threat-model.md` and `docs/policy-model.md`: a non-empty server-level `allowed_destinations` or `denied_destinations` list fails policy load. Destination control is the tool rule `allow_destination`. Path `uri` and basename `.env` gaps remain listed.
 
 ## v1.5.0 (2026-12-19)
 
