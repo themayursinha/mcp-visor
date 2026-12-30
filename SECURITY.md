@@ -41,7 +41,8 @@ MCP Visor is a deterministic policy enforcement proxy. It does not use an LLM to
 - No built-in rate limiting or DoS protection
 - Approval is file-based; an attacker with write access to the approval directory can forge approvals
 - Durable approval engine persists pending/receipts under a state directory but is not yet the default serve path
-- Declared destination fields are not enforced; path rules omit `uri`, and basename-only sensitive-file matching has gaps
+- A non-empty server-level `allowed_destinations` or `denied_destinations` list fails policy load. Empty or omitted lists still load. Destination control is the tool rule `allow_destination`.
+- Path rules omit `uri`, and basename-only sensitive-file matching has gaps
 - OTLP `policy.reason`, dashboard/trace data, and pre-logger SIEM/webhook events can expose values not removed by configured redaction
 - Notification-form `tools/call` is blocked on stdio and remote client paths, including the post-initialize handshake slot (no relay, no JSON-RPC response).
 - Recognizable malformed `tools/call` envelopes with an `id` receive an error response and are not relayed; unrelated invalid JSON is still forwarded unchanged.
